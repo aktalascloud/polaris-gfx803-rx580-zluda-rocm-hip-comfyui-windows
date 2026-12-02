@@ -1345,5 +1345,68 @@
     },
     "toolkit_cpu_tests": 8,
     "scope": "Compile and export checks, synthetic CUDA/GEMM, CPU regressions and ComfyUI startup. No generation, speed measurements or full clean install."
+  },
+  "upstream-refresh-20261202": {
+    "recorded_date": "2026-12-02",
+    "platform": {
+      "gpu": "RX 580 2048SP",
+      "target": "gfx803",
+      "hip_sdk": "5.7.1",
+      "zluda": "3.9.6 ROCm5",
+      "torch": "2.2.1+cu118"
+    },
+    "upstream": {
+      "comfyui_reviewed": "0.47.0",
+      "comfyui_pinned": "0.13.0",
+      "backports": [
+        18107,
+        18110
+      ],
+      "aimdo_requested": "0.6.0",
+      "comfy_kitchen_requested": "0.2.42"
+    },
+    "small_gemm": {
+      "hashes": {
+        "rocblas.dll": "b77a1810145ead06e91b46b8d2dbad039732036adad392ebd6f7581fd3070d70",
+        "rocblas_backend.dll": "9e88918e65b81eeb128c69cd7a96ab495b101daf51f6f78f943445d7d4c5f70d",
+        "rocblas_small_gemm.hsaco": "1d203f0b9b9c8f26631895a6884975efb9ef9afa552596c904b968941aef2fee"
+      },
+      "matching_builds": 2,
+      "pe_linker_flag": "/timestamp:0",
+      "exports_preserved": 3936,
+      "apis": {
+        "strided": 69,
+        "sgemm": 69,
+        "ex": 69,
+        "strided-ex": 69
+      },
+      "max_abs_error": 3.337860107421875e-06,
+      "contract_checks": 32,
+      "production_installer_branch": "install, rollback, reapply"
+    },
+    "torch_cuda_and_gemm": {
+      "device": "AMD Radeon RX 580 2048SP [ZLUDA]",
+      "torch": "2.2.1+cu118",
+      "sum": 90.0,
+      "gemm_max_abs_error": {
+        "torch.float32": 4.57763671875e-05,
+        "torch.float16": 0.01898956298828125
+      },
+      "passed": true
+    },
+    "comfyui": {
+      "job_list_equivalence_cases": 432,
+      "outputs_summarized_for_7_of_400_jobs": [
+        400,
+        7
+      ],
+      "alpha_cases": 9,
+      "http": 200,
+      "jobs_http": 200,
+      "resolved_shim_verified": true,
+      "working_db_and_paths_unchanged": true
+    },
+    "toolkit_cpu_tests": 8,
+    "scope": "Synthetic correctness and isolated startup; no image generation, full clean setup or throughput measurement."
   }
 }

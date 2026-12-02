@@ -138,3 +138,161 @@ diff --git a/comfy/cli_args.py b/comfy/cli_args.py
  
  if args.windows_standalone_build:
      args.auto_launch = True
+diff --git a/comfy_execution/jobs.py b/comfy_execution/jobs.py
+--- a/comfy_execution/jobs.py
++++ b/comfy_execution/jobs.py
+@@ -15,6 +15,8 @@
+     COMPLETED = 'completed'
+     FAILED = 'failed'
+     CANCELLED = 'cancelled'
++
++    TERMINAL = frozenset({COMPLETED, FAILED, CANCELLED})
+ 
+     ALL = [PENDING, IN_PROGRESS, COMPLETED, FAILED, CANCELLED]
+ 
+@@ -134,20 +136,12 @@
+     })
+ 
+ 
+-def normalize_history_item(prompt_id: str, history_item: dict, include_outputs: bool = False) -> dict:
+-    """Convert history item dict to unified job dict.
+-
+-    History items have sensitive data already removed (prompt tuple has 5 elements).
+-    """
+-    prompt_tuple = history_item['prompt']
+-    priority, _, prompt, extra_data, _ = prompt_tuple
++def _normalize_history_metadata(prompt_id: str, history_item: dict) -> dict:
++    priority, _, _, extra_data, _ = history_item['prompt']
+     create_time, workflow_id = _extract_job_metadata(extra_data)
+ 
+     status_info = history_item.get('status', {})
+     status_str = status_info.get('status_str') if status_info else None
+-
+-    outputs = history_item.get('outputs', {})
+-    outputs_count, preview_output = get_outputs_summary(outputs)
+ 
+     execution_error = None
+     execution_start_time = None
+@@ -175,7 +169,7 @@
+     else:
+         status = JobStatus.COMPLETED
+ 
+-    job = prune_dict({
++    return prune_dict({
+         'id': prompt_id,
+         'status': status,
+         'priority': priority,
+@@ -183,14 +177,26 @@
+         'execution_start_time': execution_start_time,
+         'execution_end_time': execution_end_time,
+         'execution_error': execution_error,
+-        'outputs_count': outputs_count,
+-        'preview_output': preview_output,
+         'workflow_id': workflow_id,
+     })
+ 
++
++def _add_history_outputs(job: dict, outputs: dict) -> None:
++    count, preview = get_outputs_summary(outputs)
++    job['outputs_count'] = count
++    if preview is not None:
++        job['preview_output'] = preview
++
++
++def normalize_history_item(prompt_id: str, history_item: dict, include_outputs: bool = False) -> dict:
++    """Convert a history item with sensitive data removed to a unified job dict."""
++    job = _normalize_history_metadata(prompt_id, history_item)
++    outputs = history_item.get('outputs', {})
++    _add_history_outputs(job, outputs)
+     if include_outputs:
++        _, _, prompt, extra_data, _ = history_item['prompt']
+         job['outputs'] = normalize_outputs(outputs)
+-        job['execution_status'] = status_info
++        job['execution_status'] = history_item.get('status', {})
+         job['workflow'] = {
+             'prompt': prompt,
+             'extra_data': extra_data,
+@@ -329,12 +335,11 @@
+         for item in queued:
+             jobs.append(normalize_queue_item(item, JobStatus.PENDING))
+ 
+-    history_statuses = {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED}
+-    requested_history_statuses = history_statuses & set(status_filter)
++    requested_history_statuses = JobStatus.TERMINAL.intersection(status_filter)
+     if requested_history_statuses:
+         for prompt_id, history_item in history.items():
+-            job = normalize_history_item(prompt_id, history_item)
+-            if job.get('status') in requested_history_statuses:
++            job = _normalize_history_metadata(prompt_id, history_item)
++            if job['status'] in requested_history_statuses:
+                 jobs.append(job)
+ 
+     if workflow_id:
+@@ -349,4 +354,8 @@
+     if limit is not None:
+         jobs = jobs[:limit]
+ 
++    for job in jobs:
++        if job['status'] in JobStatus.TERMINAL:
++            _add_history_outputs(job, history[job['id']].get('outputs', {}))
++
+     return (jobs, total_count)
+diff --git a/execution.py b/execution.py
+--- a/execution.py
++++ b/execution.py
+@@ -1212,6 +1212,12 @@
+             queued = copy.copy(self.queue)
+             return (running, queued)
+ 
++    def get_job_list_snapshot(self, *, include_history: bool):
++        """Snapshot the queue and history under the same reentrant lock."""
++        with self.mutex:
++            running, queued = self.get_current_queue_volatile()
++            return running, queued, self.history.copy() if include_history else {}
++
+     def get_tasks_remaining(self):
+         with self.mutex:
+             return len(self.queue) + len(self.currently_running)
+diff --git a/server.py b/server.py
+--- a/server.py
++++ b/server.py
+@@ -783,14 +783,12 @@
+                         status=400
+                     )
+ 
+-            running, queued = self.prompt_queue.get_current_queue_volatile()
+-            history = self.prompt_queue.get_history()
+-
+-            running = _remove_sensitive_from_queue(running)
+-            queued = _remove_sensitive_from_queue(queued)
++            running, queued, history = self.prompt_queue.get_job_list_snapshot(
++                include_history=status_filter is None or not JobStatus.TERMINAL.isdisjoint(status_filter)
++            )
+ 
+             jobs, total = get_all_jobs(
+-                running, queued, history,
++                _remove_sensitive_from_queue(running), _remove_sensitive_from_queue(queued), history,
+                 status_filter=status_filter,
+                 workflow_id=workflow_id,
+                 sort_by=sort_by,
+diff --git a/node_helpers.py b/node_helpers.py
+--- a/node_helpers.py
++++ b/node_helpers.py
+@@ -52,9 +52,12 @@
+         return torch.bfloat16
+ 
+ def image_alpha_fix(destination, source):
+-    if destination.shape[-1] < source.shape[-1]:
+-        source = source[...,:destination.shape[-1]]
+-    elif destination.shape[-1] > source.shape[-1]:
+-        destination = torch.nn.functional.pad(destination, (0, 1))
+-        destination[..., -1] = 1.0
++    channels = destination.shape[-1]
++    if source.shape[-1] < 3 <= channels:
++        rgb = source[..., :1].expand(*source.shape[:-1], 3)
++        source = torch.cat((rgb, source[..., 1:]), dim=-1)
++    if channels < source.shape[-1]:
++        source = source[..., :channels]
++    elif channels > source.shape[-1]:
++        source = torch.nn.functional.pad(source, (0, channels - source.shape[-1]), value=1.0)
+     return destination, source

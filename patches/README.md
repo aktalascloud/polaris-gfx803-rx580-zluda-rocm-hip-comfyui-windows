@@ -38,6 +38,8 @@ The November 26 refresh backports missing custom-node directories from [ComfyUI 
 
 The default database now follows `--base-directory` and `--user-directory`. This adapts the path selection from [ComfyUI #14539](https://github.com/Comfy-Org/ComfyUI/pull/14539) and leaves databases in their original folders. An explicit `--database-url` takes precedence.
 
+The December 2 refresh adapts [#18107](https://github.com/Comfy-Org/ComfyUI/pull/18107) to summarize outputs only for jobs on the requested page and to snapshot the queue and history under the same lock. It also adapts [#18110](https://github.com/Comfy-Org/ComfyUI/pull/18110) to match the destination's channel count for grayscale, grayscale with alpha, RGB and RGBA sources. [ComfyUI 0.47.0](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.0) still pins Aimdo 0.6.0 and Kitchen 0.2.42. The ROCm convolution patch [#17906](https://github.com/Comfy-Org/ComfyUI/pull/17906) targets native ROCm and Kitchen.
+
 The launchers use ZLUDA 3.9.6's per-installation cache at `cache/zluda-3.9.6`. Set `ZLUDA_CACHE_DIR` to use another directory. A fresh cache compiles kernels on first use. The [ZLUDA upstream v6](https://github.com/vosen/ZLUDA/releases/tag/v6) release uses a newer compiler and runtime family.
 
 ## Attention
@@ -61,6 +63,8 @@ Tiny FP32 (M,N,K from 1 to 8), host alpha/beta, Polaris device 0 and initial HIP
 Close consumers before apply/rollback. Build against the trusted original backend. Use rocblas_backend.dll if already patched or rocblas.dll from an unpatched matched runtime. The generated kernel32 import stub is a build-only artifact.
 
 Small-GEMM builds the gfx803 kernel at `-O3` with `-fno-fast-math`. The x64 shim uses `-O3 -mtune=haswell` and full LTO at level 3. Haswell scheduling tunes for Xeon E5 v3 while keeping the baseline x64 instruction set. The November 26 HIP 5.7.1 rebuild preserved 3,936 export ordinals and passed 276 numerical cases and 32 contract checks on RX 580. [Results](../tests/results.json).
+
+Version 0.4.6 fixes the installer's Small-GEMM build path. It builds in a temporary folder beside the private runtime and removes that folder when the build succeeds or fails. The linker uses `/timestamp:0` and two independent builds produced identical DLL and code-object hashes.
 
 ~~~powershell
 $build = 'C:\AI\Polaris-Build'

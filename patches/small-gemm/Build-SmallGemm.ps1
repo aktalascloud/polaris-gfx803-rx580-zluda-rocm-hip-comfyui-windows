@@ -20,7 +20,7 @@ if((Test-Path -LiteralPath (Join-Path $runtimeParent 'profile.json')) -or (Test-
 }
 if ((Get-FileHash -LiteralPath $backend -Algorithm SHA256).Hash -ne '9E88918E65B81EEB128C69CD7A96AB495B101DAF51F6F78F943445D7D4C5F70D') { throw 'Unsupported backend; supply original advanced-lvl-up DLL, never the shim' }
 $bin = Join-Path $hip 'bin'
-foreach ($name in @('clang.exe','clang-offload-bundler.exe','lld-link.exe')) {
+foreach ($name in @('clang.exe','clang-offload-bundler.exe','llvm-objcopy.exe','lld.exe','lld-link.exe')) {
     if (-not (Test-Path -LiteralPath (Join-Path $bin $name))) { throw ('Missing SDK build tool: '+$name) }
 }
 $imports = Join-Path $build 'imports'
@@ -32,13 +32,13 @@ Copy-Item -LiteralPath $backend -Destination (Join-Path $build 'rocblas_backend.
 if ($LASTEXITCODE -ne 0) { throw 'HIP kernel compilation failed' }
 & (Join-Path $bin 'clang-offload-bundler.exe') -unbundle -type=o -targets=hipv4-amdgcn-amd-amdhsa--gfx803 ('-input='+(Join-Path $build 'kernel.o')) ('-output='+(Join-Path $build 'rocblas_small_gemm.hsaco'))
 if ($LASTEXITCODE -ne 0) { throw 'HIP code-object extraction failed' }
-& (Join-Path $bin 'lld-link.exe') /dll /noentry /machine:x64 ('/def:'+(Join-Path $PSScriptRoot 'kernel32.def')) ('/out:'+(Join-Path $imports 'kernel32.dll')) ('/implib:'+(Join-Path $imports 'kernel32.lib'))
+& (Join-Path $bin 'lld-link.exe') /dll /noentry /timestamp:0 /machine:x64 ('/def:'+(Join-Path $PSScriptRoot 'kernel32.def')) ('/out:'+(Join-Path $imports 'kernel32.dll')) ('/implib:'+(Join-Path $imports 'kernel32.lib'))
 if ($LASTEXITCODE -ne 0) { throw 'Import-library generation failed' }
 # Tune scheduling for Haswell while retaining the baseline x64 instruction set.
 & (Join-Path $bin 'clang.exe') --target=x86_64-pc-windows-msvc -O3 -mtune=haswell -flto=full -fno-stack-protector -fno-builtin -c (Join-Path $PSScriptRoot 'shim.c') -o (Join-Path $build 'shim.obj')
 if ($LASTEXITCODE -ne 0) { throw 'Shim compilation failed' }
 # Keep the shim's CRT-free floating-point marker through LTO internalization.
-& (Join-Path $bin 'lld-link.exe') /dll /noentry /nodefaultlib /machine:x64 /include:_fltused '/opt:ref,icf,lldlto=3' ('/def:'+(Join-Path $build 'rocblas.def')) ('/out:'+(Join-Path $build 'rocblas.dll')) (Join-Path $build 'shim.obj') (Join-Path $imports 'kernel32.lib')
+& (Join-Path $bin 'lld-link.exe') /dll /noentry /nodefaultlib /timestamp:0 /machine:x64 /include:_fltused '/opt:ref,icf,lldlto=3' ('/def:'+(Join-Path $build 'rocblas.def')) ('/out:'+(Join-Path $build 'rocblas.dll')) (Join-Path $build 'shim.obj') (Join-Path $imports 'kernel32.lib')
 if ($LASTEXITCODE -ne 0) { throw 'Shim link failed' }
 & $pythonFile -I (Join-Path $PSScriptRoot 'make-exports.py') --backend $backend --repair-shim (Join-Path $build 'rocblas.dll')
 if ($LASTEXITCODE -ne 0) { throw 'Forwarder ordinal repair failed' }
