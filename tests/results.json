@@ -1408,5 +1408,71 @@
     },
     "toolkit_cpu_tests": 8,
     "scope": "Synthetic correctness and isolated startup; no image generation, full clean setup or throughput measurement."
+  },
+  "upstream-refresh-20261210": {
+    "recorded_date": "2026-12-10",
+    "platform": {
+      "gpu": "RX 580 2048SP",
+      "target": "gfx803",
+      "hip_sdk": "5.7.1",
+      "zluda": "3.9.6 ROCm5",
+      "torch": "2.2.1+cu118"
+    },
+    "upstream": {
+      "comfyui_reviewed": "0.48.0",
+      "comfyui_pinned": "0.13.0",
+      "backport": 17971,
+      "aimdo_requested": "0.6.2",
+      "comfy_kitchen_requested": "0.2.43"
+    },
+    "conditioning": {
+      "cpu_equivalence_cases": 140,
+      "full_size_conditioning_buffers_at_first_forward": [
+        6,
+        0
+      ],
+      "dtypes": [
+        "FP32",
+        "FP16",
+        "BF16"
+      ],
+      "fixture": "synthetic two-condition CFG"
+    },
+    "small_gemm": {
+      "hashes": {
+        "rocblas_small_gemm.hsaco": "1d203f0b9b9c8f26631895a6884975efb9ef9afa552596c904b968941aef2fee",
+        "rocblas.dll": "b77a1810145ead06e91b46b8d2dbad039732036adad392ebd6f7581fd3070d70",
+        "rocblas_backend.dll": "9e88918e65b81eeb128c69cd7a96ab495b101daf51f6f78f943445d7d4c5f70d"
+      },
+      "matches_active_variant": true,
+      "exports_preserved": 3936,
+      "api_cases": {
+        "strided": 69,
+        "sgemm": 69,
+        "ex": 69,
+        "strided-ex": 69
+      },
+      "max_abs_error": 3.337860107421875e-06,
+      "contract_checks": 32
+    },
+    "torch_cuda_and_gemm": {
+      "device": "AMD Radeon RX 580 2048SP [ZLUDA]",
+      "torch": "2.2.1+cu118",
+      "sum": 90.0,
+      "gemm_max_abs_error": {
+        "torch.float32": 4.57763671875e-05,
+        "torch.float16": 0.01898956298828125
+      },
+      "passed": true
+    },
+    "comfyui_smoke": {
+      "loaded_small_gemm": true,
+      "api_jobs_http": 200,
+      "live_state_sha256_identical": true,
+      "device": "cuda:0 AMD Radeon RX 580 2048SP [ZLUDA] : native",
+      "http": 200
+    },
+    "toolkit_cpu_tests": 8,
+    "scope": "Synthetic checks and isolated startup; no model generation, throughput benchmark, or full clean install."
   }
 }

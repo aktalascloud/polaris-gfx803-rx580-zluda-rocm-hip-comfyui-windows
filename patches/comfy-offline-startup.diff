@@ -296,3 +296,109 @@ diff --git a/node_helpers.py b/node_helpers.py
 +    elif channels > source.shape[-1]:
 +        source = torch.nn.functional.pad(source, (0, channels - source.shape[-1]), value=1.0)
      return destination, source
+diff --git a/comfy/samplers.py b/comfy/samplers.py
+--- a/comfy/samplers.py
++++ b/comfy/samplers.py
+@@ -26,7 +26,7 @@
+         area = [2147483648] + area[:len(area) // 2] + [0] + area[len(area) // 2:]
+     return area
+ 
+-def get_area_and_mult(conds, x_in, timestep_in):
++def get_area_and_mult(conds, x_in, timestep_in, *, compact=False):
+     dims = tuple(x_in.shape[2:])
+     area = None
+     strength = 1.0
+@@ -70,6 +70,8 @@
+ 
+         mask = mask * mask_strength
+         mask = mask.unsqueeze(1).repeat((input_x.shape[0] // mask.shape[0], input_x.shape[1]) + (1, ) * (mask.ndim - 1))
++    elif compact and area is None and isinstance(strength, (int, float)):
++        mask = input_x.new_ones(())
+     else:
+         mask = torch.ones_like(input_x)
+     mult = mask * strength
+@@ -158,9 +160,7 @@
+ 
+ def finalize_default_conds(model: 'BaseModel', hooked_to_run: dict[comfy.hooks.HookGroup,list[tuple[tuple,int]]], default_conds: list[list[dict]], x_in, timestep, model_options):
+     # need to figure out remaining unmasked area for conds
+-    default_mults = []
+-    for _ in default_conds:
+-        default_mults.append(torch.ones_like(x_in))
++    default_mults = [torch.ones_like(x_in) if defaults else None for defaults in default_conds]
+     # look through each finalized cond in hooked_to_run for 'mult' and subtract it from each cond
+     for lora_hooks, to_run in hooked_to_run.items():
+         for cond_obj, i in to_run:
+@@ -189,7 +189,7 @@
+         cond = default_conds[i]
+         for x in cond:
+             # do get_area_and_mult to get all the expected values
+-            p = get_area_and_mult(x, x_in, timestep)
++            p = get_area_and_mult(x, x_in, timestep, compact=True)
+             if p is None:
+                 continue
+             # replace p's mult with calculated mult
+@@ -213,17 +213,14 @@
+     return executor.execute(model, conds, x_in, timestep, model_options)
+ 
+ def _calc_cond_batch(model: BaseModel, conds: list[list[dict]], x_in: torch.Tensor, timestep, model_options):
+-    out_conds = []
+-    out_counts = []
++    out_conds = [None] * len(conds)
++    out_counts = [None] * len(conds)
+     # separate conds by matching hooks
+     hooked_to_run: dict[comfy.hooks.HookGroup,list[tuple[tuple,int]]] = {}
+     default_conds = []
+     has_default_conds = False
+ 
+     for i in range(len(conds)):
+-        out_conds.append(torch.zeros_like(x_in))
+-        out_counts.append(torch.ones_like(x_in) * 1e-37)
+-
+         cond = conds[i]
+         default_c = []
+         if cond is not None:
+@@ -232,7 +229,7 @@
+                     default_c.append(x)
+                     has_default_conds = True
+                     continue
+-                p = get_area_and_mult(x, x_in, timestep)
++                p = get_area_and_mult(x, x_in, timestep, compact=True)
+                 if p is None:
+                     continue
+                 if p.hooks is not None:
+@@ -327,9 +324,16 @@
+             for o in range(batch_chunks):
+                 cond_index = cond_or_uncond[o]
+                 a = area[o]
++                weight = mult[o]
++                if out_conds[cond_index] is None:
++                    out_conds[cond_index] = torch.zeros_like(x_in)
++                    out_counts[cond_index] = x_in.new_full((), 1e-37)
++                if weight.ndim and out_counts[cond_index].ndim == 0:
++                    out_counts[cond_index] = out_counts[cond_index].expand_as(x_in).clone()
+                 if a is None:
+-                    out_conds[cond_index] += output[o] * mult[o]
+-                    out_counts[cond_index] += mult[o]
++                    # The broadcast view preserves promotion with a different output dtype.
++                    out_conds[cond_index] += output[o] * weight.expand_as(x_in)
++                    out_counts[cond_index] += weight
+                 else:
+                     out_c = out_conds[cond_index]
+                     out_cts = out_counts[cond_index]
+@@ -337,10 +341,14 @@
+                     for i in range(dims):
+                         out_c = out_c.narrow(i + 2, a[i + dims], a[i])
+                         out_cts = out_cts.narrow(i + 2, a[i + dims], a[i])
+-                    out_c += output[o] * mult[o]
+-                    out_cts += mult[o]
++                    out_c += output[o] * weight
++                    out_cts += weight
++            del output
+ 
+     for i in range(len(out_conds)):
++        if out_conds[i] is None:
++            out_conds[i] = torch.zeros_like(x_in)
++            out_counts[i] = x_in.new_full((), 1e-37)
+         out_conds[i] /= out_counts[i]
+ 
+     return out_conds

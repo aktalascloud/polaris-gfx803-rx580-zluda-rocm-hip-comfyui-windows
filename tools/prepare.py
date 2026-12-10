@@ -26,7 +26,7 @@ def patch_comfy(root,patch):
         if not lines[position].startswith('+++ b/'):
             position+=1;continue
         name=lines[position][6:]
-        if name not in {'comfy/cli_args.py','comfy/model_management.py','comfy/ops.py','comfy/quant_ops.py','comfy/utils.py',
+        if name not in {'comfy/cli_args.py','comfy/model_management.py','comfy/ops.py','comfy/quant_ops.py','comfy/samplers.py','comfy/utils.py',
                         'comfy_execution/jobs.py','execution.py','main.py','node_helpers.py','nodes.py',
                         'server.py','utils/extra_config.py'}:
             raise ValueError('Unexpected patched file')

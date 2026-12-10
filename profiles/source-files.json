@@ -37,6 +37,7 @@
     "tests/check-attention-install.ps1",
     "tests/check-attention.py",
     "tests/check-backends.py",
+    "tests/check-conditioning.py",
     "tests/check-cuda.py",
     "tests/check-downloads.ps1",
     "tests/check-exports.py",

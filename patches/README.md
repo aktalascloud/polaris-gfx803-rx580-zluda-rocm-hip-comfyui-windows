@@ -40,6 +40,8 @@ The default database now follows `--base-directory` and `--user-directory`. This
 
 The December 2 refresh adapts [#18107](https://github.com/Comfy-Org/ComfyUI/pull/18107) to summarize outputs only for jobs on the requested page and to snapshot the queue and history under the same lock. It also adapts [#18110](https://github.com/Comfy-Org/ComfyUI/pull/18110) to match the destination's channel count for grayscale, grayscale with alpha, RGB and RGBA sources. [ComfyUI 0.47.0](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.0) still pins Aimdo 0.6.0 and Kitchen 0.2.42. The ROCm convolution patch [#17906](https://github.com/Comfy-Org/ComfyUI/pull/17906) targets native ROCm and Kitchen.
 
+The December 10 refresh adapts [#17971](https://github.com/Comfy-Org/ComfyUI/pull/17971) to use scalar conditioning weights and delay accumulator allocation until the first model result. The public `get_area_and_mult` keeps its tensor return shape by default. The CPU regression compares the original and patched sampler for FP32, FP16 and BF16, masks, cropped regions, default conditioning and split batches. It counts six fewer full-size conditioning buffers at the first forward in the synthetic uniform CFG case. [Regression check](../tests/check-conditioning.py). [ComfyUI 0.48.0 requirements](https://github.com/Comfy-Org/ComfyUI/blob/v0.48.0/requirements.txt).
+
 The launchers use ZLUDA 3.9.6's per-installation cache at `cache/zluda-3.9.6`. Set `ZLUDA_CACHE_DIR` to use another directory. A fresh cache compiles kernels on first use. The [ZLUDA upstream v6](https://github.com/vosen/ZLUDA/releases/tag/v6) release uses a newer compiler and runtime family.
 
 ## Attention
