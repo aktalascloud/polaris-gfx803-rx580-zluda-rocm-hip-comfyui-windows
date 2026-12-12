@@ -1474,5 +1474,46 @@
     },
     "toolkit_cpu_tests": 8,
     "scope": "Synthetic checks and isolated startup; no model generation, throughput benchmark, or full clean install."
+  },
+  "upstream-refresh-20261212": {
+    "comfyui": "0.13.0",
+    "upstream_heads": {
+      "Comfy-Org/ComfyUI": "35415aed",
+      "patientx/ComfyUI-Zluda": "560ae085",
+      "lshqqytiger/ZLUDA": "854c58e1",
+      "vosen/ZLUDA": "f483e628"
+    },
+    "backports": {
+      "18354": "merged, adapted LCM",
+      "18377": "open, zero-step split"
+    },
+    "cpu": {
+      "sampler_exact": 28,
+      "split_boundary": 16,
+      "conditioning": 140,
+      "toolkit": 8,
+      "euler_previous_outputs_alive_at_next_call": {
+        "before": 5,
+        "after": 0
+      }
+    },
+    "small_gemm": {
+      "exports": 3936,
+      "identical_to_installed": true,
+      "nondefault_stream_cases": 276,
+      "contract_checks": 32
+    },
+    "cuda": {
+      "sum": 90,
+      "fp32_max_abs_error": 4.57763671875e-05,
+      "fp16_max_abs_error": 0.01898956298828125
+    },
+    "startup": {
+      "device": "RX 580 2048SP ZLUDA",
+      "small_gemm_loaded": true,
+      "jobs_http": 200,
+      "live_db_and_model_paths_unchanged": true
+    },
+    "scope": "Synthetic checks and isolated startup only. No generation, speed benchmark or clean install."
   }
 }

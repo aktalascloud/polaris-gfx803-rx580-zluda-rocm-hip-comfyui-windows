@@ -402,3 +402,138 @@ diff --git a/comfy/samplers.py b/comfy/samplers.py
          out_conds[i] /= out_counts[i]
  
      return out_conds
+diff --git a/comfy/k_diffusion/sampling.py b/comfy/k_diffusion/sampling.py
+--- a/comfy/k_diffusion/sampling.py
++++ b/comfy/k_diffusion/sampling.py
+@@ -209,6 +209,7 @@
+         dt = sigmas[i + 1] - sigma_hat
+         # Euler method
+         x = x + d * dt
++        del denoised, d
+     return x
+ 
+ 
+@@ -234,6 +235,7 @@
+             # Euler method
+             dt = sigma_down - sigmas[i]
+             x = x + d * dt + noise_sampler(sigmas[i], sigmas[i + 1]) * s_noise * sigma_up
++            del denoised, d
+     return x
+ 
+ @torch.no_grad()
+@@ -260,6 +262,7 @@
+             # Euler method
+             sigma_down_i_ratio = sigma_down / sigmas[i]
+             x = sigma_down_i_ratio * x + (1 - sigma_down_i_ratio) * denoised
++            del denoised
+             if eta > 0:
+                 x = (alpha_ip1 / alpha_down) * x + noise_sampler(sigmas[i], sigmas[i + 1]) * s_noise * renoise_coeff
+     return x
+@@ -435,6 +438,7 @@
+             cur_order = min(i + 1, order)
+             coeffs = [linear_multistep_coeff(cur_order, sigmas_cpu, i, j) for j in range(cur_order)]
+             x = x + sum(coeff * d for coeff, d in zip(coeffs, reversed(ds)))
++            del denoised
+     return x
+ 
+ 
+@@ -810,6 +814,7 @@
+             r = h_last / h
+             denoised_d = (1 + 1 / (2 * r)) * denoised - (1 / (2 * r)) * old_denoised
+             x = (sigma_fn(t_next) / sigma_fn(t)) * x - (-h).expm1() * denoised_d
++            del denoised_d
+         old_denoised = denoised
+     return x
+ 
+@@ -920,12 +925,14 @@
+                 phi_2 = h_eta.neg().expm1() / h_eta + 1
+                 phi_3 = phi_2 / h_eta - 0.5
+                 x = x + (alpha_t * phi_2) * d1 - (alpha_t * phi_3) * d2
++                del d1_0, d1_1, d1, d2
+             elif h_1 is not None:
+                 # DPM-Solver++(2M) SDE
+                 r = h_1 / h
+                 d = (denoised - denoised_1) / r
+                 phi_2 = h_eta.neg().expm1() / h_eta + 1
+                 x = x + (alpha_t * phi_2) * d
++                del d
+ 
+             if eta > 0 and s_noise > 0:
+                 x = x + noise_sampler(sigmas[i], sigmas[i + 1]) * sigmas[i + 1] * (-2 * h * eta).expm1().neg().sqrt() * s_noise
+@@ -996,6 +1003,7 @@
+         if callback is not None:
+             callback({'x': x, 'i': i, 'sigma': sigmas[i], 'sigma_hat': sigmas[i], 'denoised': denoised})
+         x = step_function(x / torch.sqrt(1.0 + sigmas[i] ** 2.0), sigmas[i], sigmas[i + 1], (x - denoised) / sigmas[i], noise_sampler)
++        del denoised
+         if sigmas[i + 1] != 0:
+             x *= torch.sqrt(1.0 + sigmas[i + 1] ** 2.0)
+     return x
+@@ -1019,6 +1027,7 @@
+         x = denoised
+         if sigmas[i + 1] > 0:
+             x = model.inner_model.inner_model.model_sampling.noise_scaling(sigmas[i + 1], noise_sampler(sigmas[i], sigmas[i + 1]), x)
++            del denoised
+     return x
+ 
+ 
+@@ -1119,6 +1128,7 @@
+             buffer_model[-1] = d_cur
+         else:
+             buffer_model.append(d_cur)
++        del denoised
+ 
+     return x_next
+ 
+@@ -1185,6 +1195,7 @@
+             buffer_model[-1] = d_cur.detach()
+         else:
+             buffer_model.append(d_cur.detach())
++        del denoised
+ 
+     return x_next
+ 
+@@ -1236,6 +1247,7 @@
+             buffer_model[-1] = d_cur.detach()
+         else:
+             buffer_model.append(d_cur.detach())
++        del denoised
+ 
+     return x_next
+ 
+@@ -1403,6 +1415,7 @@
+                 d = to_d(x, sigmas[i], denoised)
+                 dt = sigma_down - sigmas[i]
+                 x = x + d * dt
++            del d
+         else:
+             # Second order multistep method in https://arxiv.org/pdf/2308.02157
+             t, t_old, t_next, t_prev = t_fn(sigmas[i]), t_fn(old_sigma_down), t_fn(sigma_down), t_fn(sigmas[i - 1])
+@@ -1487,7 +1500,9 @@
+                 # Gradient estimation
+                 d_bar = (ge_gamma - 1) * (d - old_d)
+                 x = x + d_bar * dt
++                del d_bar
+         old_d = d
++        del denoised
+     return x
+ 
+ 
+@@ -1554,6 +1569,7 @@
+                     s_u = torch.sum((lambda_pos - er_lambda_s) / scaled_pos) * lambda_step_size
+                     denoised_u = (denoised_d - old_denoised_d) / ((er_lambda_s - er_lambdas[i - 2]) / 2)
+                     x = x + alpha_t * ((dt ** 2) / 2 + s_u * noise_scaler(er_lambda_t)) * denoised_u
++                    del denoised_u
+                 old_denoised_d = denoised_d
+ 
+             if s_noise > 0:
+diff --git a/comfy_extras/nodes_custom_sampler.py b/comfy_extras/nodes_custom_sampler.py
+--- a/comfy_extras/nodes_custom_sampler.py
++++ b/comfy_extras/nodes_custom_sampler.py
+@@ -243,6 +243,6 @@
+     def execute(cls, sigmas, denoise) -> io.NodeOutput:
+         steps = max(sigmas.shape[-1] - 1, 0)
+         total_steps = round(steps * denoise)
+-        sigmas1 = sigmas[:-(total_steps)]
++        sigmas1 = sigmas[:steps + 1 - total_steps]
+         sigmas2 = sigmas[-(total_steps + 1):]
+         return io.NodeOutput(sigmas1, sigmas2)
