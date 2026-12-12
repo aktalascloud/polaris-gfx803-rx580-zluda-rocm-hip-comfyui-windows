@@ -1,62 +1,69 @@
-# Polaris AI Toolkit · RX 580 on Windows
+# Polaris AI Toolkit · RX 580 / gfx803 · Windows x64
 
-[Русский](#русский) · [Source ZIP / Скачать](https://github.com/aktalascloud/polaris-gfx803-rx580-zluda-rocm-hip-comfyui-windows/archive/refs/heads/main.zip) · [Guide / Документация](#установка--setup) · [Evidence / Данные](tests/results.json) · [Patches and licenses](patches/README.md)
+[Скачать / Download v0.4.9](https://github.com/aktalascloud/polaris-gfx803-rx580-zluda-rocm-hip-comfyui-windows/releases/tag/v0.4.9) · [English](#english) · [Результаты / Results](tests/results.json) · [Патчи и лицензии / Patches and licenses](patches/README.md)
 
-Install a pinned AI stack for AMD Polaris / gfx803 using ZLUDA, HIP/ROCm and rocBLAS, with alternate DirectML and OpenVINO CPU backends. ComfyUI is optional. Setup uses the existing compatible AMD driver.
-
-**Quick start.** Download the source ZIP, extract it to a short writable ASCII path and run `Install.cmd`. The installer fetches pinned dependencies from their publishers.
-
-**Compatibility.** On RX 580, ZLUDA 3.9.6 ROCm5 with Torch 2.2.1+cu118 and the matched rocBLAS bundle passed a CUDA kernel check and FP32/FP16 GEMM against CPU. ComfyUI 0.13.0 carries compatibility fixes for that Torch version. See [issue #2](https://github.com/aktalascloud/polaris-gfx803-rx580-zluda-rocm-hip-comfyui-windows/issues/2) and [the test notes](patches/README.md#issue-2--kernel-launch-and-gemm).
+**PyTorch 2.2.1+cu118 · ZLUDA 3.9.6 ROCm5 · HIP SDK 5.7.1 · rocBLAS gfx803 · ComfyUI 0.13.0**
 
 ## Русский
 
-Установщик закреплённого AI-стека для AMD Polaris / gfx803. В комплекте ZLUDA, HIP/ROCm и rocBLAS, а также DirectML и OpenVINO CPU. ComfyUI подключается по выбору. Используется установленный совместимый драйвер AMD.
+Онлайн-установщик для RX 580. Нужны драйвер AMD с `amdhip64.dll`, интернет и около 20 ГиБ. Драйвер не меняется. Модели в архив не входят.
 
-**Запуск.** Скачайте ZIP с исходниками, распакуйте его в короткий доступный для записи путь ASCII и запустите `Install.cmd`. Установщик скачает закреплённые зависимости у их издателей.
+1. Скачайте **Setup ZIP** и **.sha256**. Проверьте хеш в PowerShell командой ниже.
+2. Распакуйте в короткий путь ASCII с правом записи. Запустите **Install.cmd**, выберите ComfyUI (Enter) и прочтите условия. Зависимости загрузятся в новую папку `runtime`.
+3. В ней запустите **Check-Zluda.cmd --torch** для проверки GPU без моделей, затем **Start-ComfyUI.cmd** для [ComfyUI](http://127.0.0.1:8188).
 
-**Совместимость.** На RX 580 связка ZLUDA 3.9.6 ROCm5, Torch 2.2.1+cu118 и согласованного комплекта rocBLAS прошла проверку CUDA и сверку FP32/FP16 GEMM с CPU. Для этого Torch в ComfyUI 0.13.0 внесены правки совместимости.
+Используйте доверенные веса. [Torch 2.2.1 устарел](patches/README.md#issue-2--kernel-launch-and-gemm), FP8/FP4 через Comfy Kitchen недоступны.
 
-## Установка / Setup
+## English
 
-Распакуйте ZIP в короткий ASCII-путь, запустите **Install.cmd**, выберите ComfyUI (Enter — да) и подтвердите условия компонентов.
+Online setup for RX 580. Requires an AMD driver with `amdhip64.dll`, internet and about 20 GiB. Setup leaves the driver unchanged. Models are separate.
 
-Extract the ZIP to a short writable ASCII path and run **Install.cmd**. Choose ComfyUI (Enter defaults to yes) and accept the dependency terms.
+1. Download the **Setup ZIP** and **.sha256**. Check the hash in PowerShell below.
+2. Extract to a short writable ASCII path. Run **Install.cmd**, press Enter for ComfyUI and review the terms. Setup downloads dependencies into a new `runtime` directory.
+3. In that folder, run **Check-Zluda.cmd --torch** to test the GPU without models, then **Start-ComfyUI.cmd** for [ComfyUI](http://127.0.0.1:8188).
+
+Use trusted weights. [Torch 2.2.1 is outdated](patches/README.md#issue-2--kernel-launch-and-gemm) and lacks Comfy Kitchen FP8/FP4 support.
+
+## SHA-256 · PowerShell
 
 ~~~powershell
-.\Install.cmd -InstallRoot C:\AI\Polaris-New -WithComfyUI -WithTorchDirectML -WithSmallGemmPatch
+$zip = 'Polaris-gfx803-Windows-Setup-v0.4.9.zip'
+$expected = ((Get-Content "$zip.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
+if ((Get-FileHash $zip -ErrorAction Stop).Hash -ne $expected) { throw 'SHA-256 mismatch' }
+'SHA-256 OK'
 ~~~
 
-Нужны Windows x64, совместимый драйвер AMD, интернет и около 20 ГиБ. Установка скачивает закреплённые зависимости в новую папку. [Модели](https://huggingface.co/models) скачиваются отдельно.
+## Проверки / Checks
 
-Setup needs Windows x64, an existing compatible AMD driver, internet and about 20 GiB. It fetches pinned dependencies into a new folder. Download models separately.
+**v0.4.9** · [Упаковка / Packaging](tools/package_source.py) · [Тест / Test](tests/test_toolkit.py)
 
-| Installed command | Назначение / Purpose |
+Повторная упаковка распакованных исходников даёт идентичный ZIP в той же среде Python и zlib. Движки не менялись.
+
+Repacking the extracted source yields an identical ZIP with the same Python and zlib environment. Engines are unchanged.
+
+~~~powershell
+python -B tests/test_toolkit.py
+~~~
+
+**v0.4.8 · RX 580 2048SP** · [Запись от 12.12.2026 / Test record](https://github.com/aktalascloud/polaris-gfx803-rx580-zluda-rocm-hip-comfyui-windows/blob/v0.4.8/tests/results.json#L1478-L1518)
+
+| Тест / Test | Результат / Result |
 |---|---|
-| Python-CUDA.cmd | PyTorch 2.2.1+cu118, ZLUDA 3.9.6 ROCm5, HIP SDK 5.7.1 |
-| Python-ONNX.cmd | ONNX DirectML and OpenVINO CPU |
-| Python-DirectML.cmd | Optional isolated Torch DirectML, exposes dml_device |
-| Start-ComfyUI.cmd | Optional local UI/API at 127.0.0.1:8188, CPU VAE and automatic bounded attention |
-| Check-Zluda.cmd | CUDA/PTX smoke check. Use `--torch` for a PyTorch kernel and FP32/FP16 GEMM check against CPU |
-| Run-ZLUDA.cmd, HIP-Shell.cmd | Generic application launcher and process-local HIP shell |
+| [CUDA + GEMM](tools/check_torch.py) | Сумма / Sum 90. Макс. ошибка относительно CPU / Max absolute error vs CPU — FP32 0.00004578, FP16 0.01899 |
+| [Small-GEMM](tests/check-gemm.py) · [Контракты / Contracts](tests/check-gemm-contracts.py) | 276 численных проверок / numerical cases + 32 проверки API / API checks |
+| [Сэмплеры / Samplers](tests/check-sampling.py) · [Conditioning](tests/check-conditioning.py) | CPU — 28 точных совпадений / exact matches, 16 разбиений / splits, 140 conditioning |
+| ComfyUI | Запуск с Small-GEMM / Started with Small-GEMM · `/api/jobs` HTTP 200 |
 
-## RX580 results
+Генерацию, её скорость и полную установку с нуля в этих проверках не оценивали.
 
-- **Attention** · 146 synthetic GPU cases passed in each of two processes. FP32 4096×4096 attention: 87.68 → 53.86 ms (−38.6%), additional peak tensor allocations 1024 → 69 MiB.
-- **Small-GEMM** · opt-in tiny FP32 correctness fix. The reproducible Haswell-tuned v0.4.6 rebuild passed 69/69 cases on each of four rocBLAS APIs on RX 580, plus 32 contract checks.
-- **Backends** · CUDA vector addition 64/64. Torch and strict ONNX DirectML passed. OpenVINO CPU passed, OpenVINO GPU returned incorrect zeros.
+These checks did not cover generation, throughput or a full clean install.
 
-Для attention приведены прежние замеры. Результаты Small-GEMM относятся к точности вычислений. / The attention measurements are historical. The Small-GEMM results cover numerical correctness.
+## Опции / Options
 
-## Структура / Source layout
-
-| Path | Назначение / Purpose |
+| Флаг / Flag | По выбору / Opt-in |
 |---|---|
-| [tools/](tools/) | Installer, runtime helpers, source packaging |
-| [profiles/](profiles/) | Pinned downloads, Python requirements, source ZIP allowlist |
-| [launchers/](launchers/) | Commands copied to the installed runtime |
-| [patches/](patches/) | ComfyUI and Small-GEMM changes, rollback and licenses |
-| [tests/](tests/) | Checks, reproduction scripts and recorded results |
+| `-WithSmallGemmPatch` | Исправление малых матричных произведений / Tiny FP32 GEMM fix |
+| `-WithTorchDirectML` | Отдельная среда / Isolated Torch DirectML |
+| `-WithoutComfyUI` | Только движки / Backends only |
 
-Local development and verification: [AGENTS.md](AGENTS.md). Source license: [GPL-3.0-only](LICENSE).
-
-[All projects / Все проекты](https://github.com/aktalascloud)
+[Установка / Setup](tools/Install.ps1) · [Версии / Pins](profiles/) · [Запуск / Launchers](launchers/) · [Тесты / Tests](tests/) · [Откат / Rollback](patches/README.md) · [GPL-3.0-only](LICENSE)

@@ -5,6 +5,8 @@ import hashlib
 import os
 from pathlib import Path
 import struct
+import subprocess
+import zipfile
 import sys
 import tempfile
 import unittest
@@ -93,6 +95,31 @@ class SelectionTests(unittest.TestCase):
                 (root/'rocblas_small_gemm.hsaco').write_bytes(b'changed')
                 with self.assertRaisesRegex(ValueError, 'Small-GEMM artifact changed'):
                     verify_rocblas(root,library=library)
+
+
+class PackageTests(unittest.TestCase):
+    def test_source_zip_round_trip(self):
+        root = Path(__file__).resolve().parents[1]
+        tool = root / "tools/package_source.py"
+        with tempfile.TemporaryDirectory() as folder:
+            def build(name):
+                output = Path(folder) / name
+                subprocess.run([sys.executable, "-B", tool, "--output", output],
+                               check=True, stdout=subprocess.PIPE)
+                return output
+
+            first = build("first.zip")
+            with zipfile.ZipFile(first) as archive:
+                manifest = json.loads(archive.read("profiles/source-files.json"))
+                self.assertEqual(archive.namelist(), sorted(manifest["files"]))
+                for name in archive.namelist():
+                    data = (root / name).read_bytes().replace(b"\r\n", b"\n")
+                    if name.endswith((".cmd", ".ps1")):
+                        data = data.replace(b"\n", b"\r\n")
+                    self.assertEqual(archive.read(name), data, name)
+                archive.extractall(folder)
+            tool = Path(folder) / "tools/package_source.py"
+            self.assertEqual(first.read_bytes(), build("second.zip").read_bytes())
 
 
 if __name__=='__main__':unittest.main()

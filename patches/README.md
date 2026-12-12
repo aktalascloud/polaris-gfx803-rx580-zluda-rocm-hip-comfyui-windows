@@ -34,17 +34,26 @@ An isolated Torch 2.7.0+cu118 run on ZLUDA 3.9.6 ROCm5 reproduced `CUDA error: o
 
 ComfyUI 0.13.0 uses guarded unsigned dtypes and a fallback for the Torch compiler state query. This profile uses the existing eager code paths for standard models. Comfy Kitchen FP8/FP4 requires newer Torch. Use trusted model weights, especially for pickle-based checkpoints; `weights_only` in Torch 2.2.1 is affected by [CVE-2025-32434](https://github.com/advisories/ghsa-53q9-r3pm-6pq6).
 
-The November 26 refresh backports missing custom-node directories from [ComfyUI #17954](https://github.com/Comfy-Org/ComfyUI/pull/17954) and adapts the transparency handling from [#18007](https://github.com/Comfy-Org/ComfyUI/pull/18007) to the pinned Pillow loader. It keeps EXIF orientation and creates masks from transparent palette, grayscale and RGB PNG pixels. ComfyUI [v0.46.0](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.46.0) references unsigned Torch dtypes missing in 2.2.1 and uses a newer Aimdo/Kitchen stack. The Qwen grouped linear changes in [#17361](https://github.com/Comfy-Org/ComfyUI/pull/17361) build on that stack. The patched profile stays at 0.13.0.
+## ComfyUI backports
 
-The default database now follows `--base-directory` and `--user-directory`. This adapts the path selection from [ComfyUI #14539](https://github.com/Comfy-Org/ComfyUI/pull/14539) and leaves databases in their original folders. An explicit `--database-url` takes precedence.
+The [patch](comfy-offline-startup.diff) targets the [pinned source](../profiles/components.json). The table links each change to its upstream origin.
 
-The December 2 refresh adapts [#18107](https://github.com/Comfy-Org/ComfyUI/pull/18107) to summarize outputs only for jobs on the requested page and to snapshot the queue and history under the same lock. It also adapts [#18110](https://github.com/Comfy-Org/ComfyUI/pull/18110) to match the destination's channel count for grayscale, grayscale with alpha, RGB and RGBA sources. [ComfyUI 0.47.0](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.47.0) still pins Aimdo 0.6.0 and Kitchen 0.2.42. The ROCm convolution patch [#17906](https://github.com/Comfy-Org/ComfyUI/pull/17906) targets native ROCm and Kitchen.
+| Toolkit | Changes in ComfyUI 0.13.0 |
+|---|---|
+| 0.4.8 | Release step temporaries after last use [#18354](https://github.com/Comfy-Org/ComfyUI/pull/18354). Keep the full high schedule and shared endpoint when low steps round to zero [#18377](https://github.com/Comfy-Org/ComfyUI/pull/18377). |
+| 0.4.7 | Use scalar uniform weights and defer accumulator allocation [#17971](https://github.com/Comfy-Org/ComfyUI/pull/17971). Public tensor shapes stay unchanged. |
+| 0.4.6 | Snapshot jobs under one lock and summarize only the requested page [#18107](https://github.com/Comfy-Org/ComfyUI/pull/18107). Match image channels [#18110](https://github.com/Comfy-Org/ComfyUI/pull/18110). |
+| 0.4.5 | Skip missing node directories [#17954](https://github.com/Comfy-Org/ComfyUI/pull/17954), handle EXIF and PNG transparency [#18007](https://github.com/Comfy-Org/ComfyUI/pull/18007) and place the database under the selected user directory [#14539](https://github.com/Comfy-Org/ComfyUI/pull/14539). Explicit `--database-url` wins. |
+| 0.4.1 | Accept empty, comment-only or null model path YAML [#17768](https://github.com/Comfy-Org/ComfyUI/pull/17768). |
 
-The December 12 refresh adapts merged [ComfyUI #18354](https://github.com/Comfy-Org/ComfyUI/pull/18354) to drop temporary tensors after their last use. LCM on 0.13.0 has no separate noise variable. It also adopts the split boundary fix from open [#18377](https://github.com/Comfy-Org/ComfyUI/pull/18377) so zero rounded low steps preserve the high schedule and one shared endpoint.
+Run these CPU checks from the source folder with the configured ComfyUI Python and HIP/ZLUDA DLL search path. Use the runtime root, pristine pinned source root and patched source root respectively.
 
-Run `python -B tests/check-sampling.py RUNTIME ORIGINAL CANDIDATE` with the configured ComfyUI Python and HIP/ZLUDA DLL search path. Use the runtime root, pristine pinned source root and patched root respectively. The [CPU test](../tests/check-sampling.py) compares callbacks and outputs for 14 samplers. A weak reference checks whether Euler still holds the prior output at the next call. This does not measure VRAM or generation speed.
+~~~powershell
+python -B tests/check-sampling.py RUNTIME ORIGINAL CANDIDATE
+python -B tests/check-conditioning.py RUNTIME ORIGINAL/comfy/samplers.py --candidate CANDIDATE/comfy/samplers.py
+~~~
 
-The December 10 refresh adapts [#17971](https://github.com/Comfy-Org/ComfyUI/pull/17971) to use scalar conditioning weights and delay accumulator allocation until the first model result. The public `get_area_and_mult` keeps its tensor return shape by default. The CPU regression compares the original and patched sampler for FP32, FP16 and BF16, masks, cropped regions, default conditioning and split batches. It counts six fewer full-size conditioning buffers at the first forward in the synthetic uniform CFG case. [Regression check](../tests/check-conditioning.py). [ComfyUI 0.48.0 requirements](https://github.com/Comfy-Org/ComfyUI/blob/v0.48.0/requirements.txt).
+The sampling check compares callbacks and outputs for 14 samplers. It uses a weak reference to check whether Euler holds the previous result at the next call. The conditioning check covers FP32, FP16, BF16, masks, crops, defaults and split batches. Neither measures total VRAM or generation speed.
 
 The launchers use ZLUDA 3.9.6's per-installation cache at `cache/zluda-3.9.6`. Set `ZLUDA_CACHE_DIR` to use another directory. A fresh cache compiles kernels on first use. The [ZLUDA upstream v6](https://github.com/vosen/ZLUDA/releases/tag/v6) release uses a newer compiler and runtime family.
 
@@ -88,14 +97,6 @@ Rollback restores the original DLL hash and disables the receipt. The original D
 - Attention used an independent CPU FP64 reference. 53 CPU cases, 146 GPU cases per process (two processes), four guards and seven selector checks passed. The 4096×4096 result uses 18 alternating warm samples per algorithm. Smaller stock calls have minor dispatch overhead. Tensor allocation peaks are additional PyTorch allocations, excluding existing inputs, weights, reserved cache and driver memory.
 - The October Small-GEMM build passed 69/69 per API (max error 3.34e-6), export checks, rollback and reapply. CUDA/PTX, DirectML and OpenVINO CPU checks also passed on the reference machine. Other runtimes, real multi-GPU, concurrent native calls, complete context reset and native Unicode paths remain unverified.
 - The matched rocBLAS baseline passed both eight-case runs. Optic failed on repeat and at batch 512, vega failed before its first result, and mixed DLL/kernel pairs failed. On the controlled app fixture (24 layers, batch -1), baseline ZLUDA reached 8.25 tokens/s, optic 8.10 and Vulkan 9.58. The separately tuned Vulkan setup reached 33.09 tokens/s with different offload and batch settings. These are fixture-level comparisons. No full-model attention, generation, training or universal speed claim is supported.
-
-## Upstream review — 2026-11-17
-
-- **ComfyUI:** Installs ignore empty or comment-only extra model path YAML using the fix proposed in [ComfyUI #17768](https://github.com/Comfy-Org/ComfyUI/pull/17768). The Windows DLL search-path fix in [ComfyUI-Zluda #401](https://github.com/patientx/ComfyUI-Zluda/pull/401) is already covered by the toolkit's launcher. The [fork snapshot reviewed](https://github.com/patientx/ComfyUI-Zluda/tree/8eb6fd2701758b2554e5785bbac52ba4ceee2a45) documents PyTorch 2.7 as the minimum, above the pinned 2.2.1.
-- **ZLUDA:** [lshqqytiger #132](https://github.com/lshqqytiger/ZLUDA/pull/132) adds v3.9.6 with CUDA 12.4 and still publishes a ROCm 5 Windows build. Its compatibility with the pinned CUDA 11.8 Torch and gfx803 rocBLAS is unverified. [ZLUDA v7-preview.21](https://github.com/vosen/ZLUDA/releases/tag/v7-preview.21) adds a Windows launcher picker. The open [FP16 conversion PR](https://github.com/vosen/ZLUDA/pull/685) reports gfx1100 validation.
-- **ROCm:** The matched [advanced-lvl-up bundle](https://github.com/advanced-lvl-up/Rx470-Vega10-Rx580-gfx803-gfx900-fix-AMD-GPU/releases/tag/v1.0.0) is still its newest release. The [HIP 7.1.1 community bundle](https://github.com/likelovewant/ROCmLibs-for-gfx1103-AMD780M-APU/releases/tag/v0.7.1.1) lists no gfx803 support. [Schaka #8](https://github.com/Schaka/rocm-gfx803/pull/8) proposes a native Linux ROCm/PyTorch TopK fallback, outside this Windows CUDA build.
-
-The pinned source installer and attention apply/rollback/reapply passed. The YAML check covered empty, comment-only, explicit null and a valid relative model path (4/4). This review ran no GPU workloads or full ComfyUI startup.
 
 ## Licenses
 
