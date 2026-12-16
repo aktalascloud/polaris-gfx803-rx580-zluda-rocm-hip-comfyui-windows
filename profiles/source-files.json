@@ -44,6 +44,7 @@
     "tests/check-exports.py",
     "tests/check-gemm-contracts.py",
     "tests/check-gemm.py",
+    "tests/check-grow-mask.py",
     "tests/dxgi-adapters.py",
     "tests/results.json",
     "tests/test_toolkit.py",

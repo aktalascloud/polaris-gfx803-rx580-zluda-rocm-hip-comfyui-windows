@@ -1,6 +1,6 @@
 # Polaris AI Toolkit · RX 580 / gfx803 · Windows x64
 
-[Скачать / Download v0.4.9](https://github.com/aktalascloud/polaris-gfx803-rx580-zluda-rocm-hip-comfyui-windows/releases/tag/v0.4.9) · [English](#english) · [Результаты / Results](tests/results.json) · [Патчи и лицензии / Patches and licenses](patches/README.md)
+[Скачать / Download v0.4.10](https://github.com/aktalascloud/polaris-gfx803-rx580-zluda-rocm-hip-comfyui-windows/releases/tag/v0.4.10) · [English](#english) · [Результаты / Results](tests/results.json) · [Патчи и лицензии / Patches and licenses](patches/README.md)
 
 **PyTorch 2.2.1+cu118 · ZLUDA 3.9.6 ROCm5 · HIP SDK 5.7.1 · rocBLAS gfx803 · ComfyUI 0.13.0**
 
@@ -27,7 +27,7 @@ Use trusted weights. [Torch 2.2.1 is outdated](patches/README.md#issue-2--kernel
 ## SHA-256 · PowerShell
 
 ~~~powershell
-$zip = 'Polaris-gfx803-Windows-Setup-v0.4.9.zip'
+$zip = 'Polaris-gfx803-Windows-Setup-v0.4.10.zip'
 $expected = ((Get-Content "$zip.sha256" -Raw -ErrorAction Stop) -split '\s+')[0]
 if ((Get-FileHash $zip -ErrorAction Stop).Hash -ne $expected) { throw 'SHA-256 mismatch' }
 'SHA-256 OK'
@@ -35,24 +35,25 @@ if ((Get-FileHash $zip -ErrorAction Stop).Hash -ne $expected) { throw 'SHA-256 m
 
 ## Проверки / Checks
 
-**v0.4.9** · [Упаковка / Packaging](tools/package_source.py) · [Тест / Test](tests/test_toolkit.py)
+**v0.4.10** · [Упаковка / Packaging](tools/package_source.py) · [Тест / Test](tests/test_toolkit.py)
 
-Повторная упаковка распакованных исходников даёт идентичный ZIP в той же среде Python и zlib. Движки не менялись.
+Повторная упаковка распакованных исходников даёт идентичный ZIP в той же среде Python и zlib.
 
-Repacking the extracted source yields an identical ZIP with the same Python and zlib environment. Engines are unchanged.
+Repacking the extracted source yields an identical ZIP with the same Python and zlib environment.
 
 ~~~powershell
 python -B tests/test_toolkit.py
 ~~~
 
-**v0.4.8 · RX 580 2048SP** · [Запись от 12.12.2026 / Test record](https://github.com/aktalascloud/polaris-gfx803-rx580-zluda-rocm-hip-comfyui-windows/blob/v0.4.8/tests/results.json#L1478-L1518)
+**v0.4.10 · RX 580 2048SP** · [Запись от 16.12.2026 / Test record](https://github.com/aktalascloud/polaris-gfx803-rx580-zluda-rocm-hip-comfyui-windows/blob/v0.4.10/tests/results.json#L1519-L1573)
 
 | Тест / Test | Результат / Result |
 |---|---|
+| [GrowMask](tests/check-grow-mask.py) | CPU — 677 совпадений / matches. Квадрат, радиус 32 / Square, radius 32 — 32 → 6 итераций / rounds |
 | [CUDA + GEMM](tools/check_torch.py) | Сумма / Sum 90. Макс. ошибка относительно CPU / Max absolute error vs CPU — FP32 0.00004578, FP16 0.01899 |
 | [Small-GEMM](tests/check-gemm.py) · [Контракты / Contracts](tests/check-gemm-contracts.py) | 276 численных проверок / numerical cases + 32 проверки API / API checks |
 | [Сэмплеры / Samplers](tests/check-sampling.py) · [Conditioning](tests/check-conditioning.py) | CPU — 28 точных совпадений / exact matches, 16 разбиений / splits, 140 conditioning |
-| ComfyUI | Запуск с Small-GEMM / Started with Small-GEMM · `/api/jobs` HTTP 200 |
+| ComfyUI | Small-GEMM · Пропуск кэшей узлов / Node caches skipped · `/api/jobs` HTTP 200 |
 
 Генерацию, её скорость и полную установку с нуля в этих проверках не оценивали.
 

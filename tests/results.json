@@ -1515,5 +1515,60 @@
       "live_db_and_model_paths_unchanged": true
     },
     "scope": "Synthetic checks and isolated startup only. No generation, speed benchmark or clean install."
+  },
+  "upstream-refresh-20261216": {
+    "date": "2026-12-16",
+    "toolkit": "0.4.10",
+    "comfyui": "0.13.0",
+    "torch": "2.2.1+cu118",
+    "zluda": "3.9.6 ROCm5",
+    "hip": "5.7.1",
+    "upstream_heads": {
+      "Comfy-Org/ComfyUI": "ab484cc1",
+      "patientx/ComfyUI-Zluda": "6688ca77",
+      "lshqqytiger/ZLUDA": "854c58e1",
+      "vosen/ZLUDA": "e9959efe",
+      "advanced-lvl-up": "6547664d"
+    },
+    "reviewed": "ComfyUI v0.49.0 requires comfy-aimdo 0.6.2 and comfy-kitchen 0.2.44. Pinned tree lacks model_prefetch.py used by #17861. ZLUDA #143 retry omits module globals.",
+    "open_pr_sources": {
+      "18486": "d7ceea3418615eb8584d1ee88c189d3b36837790",
+      "18466": "8e6a2b8f99dd8c5180940e43a082d056491f5278"
+    },
+    "cpu": {
+      "grow_mask_matches": 677,
+      "includes_nan_cases": 4,
+      "square_radius": 32,
+      "rounds_before": 32,
+      "rounds_after": 6,
+      "sampler_exact": 28,
+      "split_boundary": 16,
+      "conditioning": 140
+    },
+    "small_gemm": {
+      "exports": 3936,
+      "nondefault_stream_cases": 276,
+      "contract_checks": 32,
+      "installed_matches_rebuild": {
+        "rocblas_backend.dll": "9e88918e65b81eeb128c69cd7a96ab495b101daf51f6f78f943445d7d4c5f70d",
+        "rocblas.dll": "b77a1810145ead06e91b46b8d2dbad039732036adad392ebd6f7581fd3070d70",
+        "rocblas_small_gemm.hsaco": "1d203f0b9b9c8f26631895a6884975efb9ef9afa552596c904b968941aef2fee"
+      }
+    },
+    "cuda": {
+      "sum": 90,
+      "fp32_max_abs_error": 4.57763671875e-05,
+      "fp16_max_abs_error": 0.01898956298828125
+    },
+    "startup": {
+      "device": "RX 580 2048SP ZLUDA",
+      "small_gemm_loaded": true,
+      "jobs_http": 200,
+      "grow_mask_registered": true,
+      "normal_node_scripts_run": 2,
+      "cache_scripts_run": 0,
+      "live_db_and_model_paths_unchanged": true
+    },
+    "scope": "GPU checks limited to CUDA and GEMM. GrowMask comparisons on CPU only. No generation, throughput benchmark or full clean install."
   }
 }

@@ -40,6 +40,7 @@ The [patch](comfy-offline-startup.diff) targets the [pinned source](../profiles/
 
 | Toolkit | Changes in ComfyUI 0.13.0 |
 |---|---|
+| 0.4.10 | Adapt [GrowMask #18486](https://github.com/Comfy-Org/ComfyUI/pull/18486) and skip Python caches and Jupyter checkpoints during prestartup and node imports [#18466](https://github.com/Comfy-Org/ComfyUI/pull/18466). Both PRs were open at review. |
 | 0.4.8 | Release step temporaries after last use [#18354](https://github.com/Comfy-Org/ComfyUI/pull/18354). Keep the full high schedule and shared endpoint when low steps round to zero [#18377](https://github.com/Comfy-Org/ComfyUI/pull/18377). |
 | 0.4.7 | Use scalar uniform weights and defer accumulator allocation [#17971](https://github.com/Comfy-Org/ComfyUI/pull/17971). Public tensor shapes stay unchanged. |
 | 0.4.6 | Snapshot jobs under one lock and summarize only the requested page [#18107](https://github.com/Comfy-Org/ComfyUI/pull/18107). Match image channels [#18110](https://github.com/Comfy-Org/ComfyUI/pull/18110). |
@@ -49,9 +50,12 @@ The [patch](comfy-offline-startup.diff) targets the [pinned source](../profiles/
 Run these CPU checks from the source folder with the configured ComfyUI Python and HIP/ZLUDA DLL search path. Use the runtime root, pristine pinned source root and patched source root respectively.
 
 ~~~powershell
+python -B tests/check-grow-mask.py RUNTIME ORIGINAL CANDIDATE
 python -B tests/check-sampling.py RUNTIME ORIGINAL CANDIDATE
 python -B tests/check-conditioning.py RUNTIME ORIGINAL/comfy/samplers.py --candidate CANDIDATE/comfy/samplers.py
 ~~~
+
+GrowMask uses shifted minima or maxima. Square masks grow by up to the covered radius plus one per round, keeping windows contiguous at edges. Tapered corners use unit steps. CPU FP32/FP64 masks with NaNs retain SciPy ordering. The [CPU check](../tests/check-grow-mask.py) compares both directions and counts rounds for a square radius of 32.
 
 The sampling check compares callbacks and outputs for 14 samplers. It uses a weak reference to check whether Euler holds the previous result at the next call. The conditioning check covers FP32, FP16, BF16, masks, crops, defaults and split batches. Neither measures total VRAM or generation speed.
 

@@ -1,3 +1,68 @@
+diff --git a/comfy_extras/nodes_mask.py b/comfy_extras/nodes_mask.py
+--- a/comfy_extras/nodes_mask.py
++++ b/comfy_extras/nodes_mask.py
+@@ -1,4 +1,3 @@
+-import numpy as np
+ import scipy.ndimage
+ import torch
+ import comfy.utils
+@@ -355,22 +354,44 @@
+ 
+     @classmethod
+     def execute(cls, mask, expand, tapered_corners) -> IO.NodeOutput:
+-        c = 0 if tapered_corners else 1
+-        kernel = np.array([[c, 1, c],
+-                           [1, 1, 1],
+-                           [c, 1, c]])
+         mask = mask.reshape((-1, mask.shape[-2], mask.shape[-1]))
++        if not expand:
++            return IO.NodeOutput(mask.clone())
++        op = torch.minimum if expand < 0 else torch.maximum
++        radius = abs(expand)
+         out = []
+         for m in mask:
+-            output = m.numpy()
+-            for _ in range(abs(expand)):
+-                if expand < 0:
+-                    output = scipy.ndimage.grey_erosion(output, footprint=kernel)
+-                else:
+-                    output = scipy.ndimage.grey_dilation(output, footprint=kernel)
+-            output = torch.from_numpy(output)
++            # Preserve scipy's order-dependent NaN handling on legacy CPU inputs.
++            if m.device.type == "cpu" and m.dtype in (torch.float32, torch.float64) and torch.isnan(m).any():
++                footprint = scipy.ndimage.generate_binary_structure(2, 1 if tapered_corners else 2)
++                morph = scipy.ndimage.grey_erosion if expand < 0 else scipy.ndimage.grey_dilation
++                data = m.numpy()
++                for _ in range(radius):
++                    data = morph(data, footprint=footprint)
++                out.append(torch.from_numpy(data))
++                continue
++
++            output = m
++            height, width = m.shape
++            limit = height + width - 2 if tapered_corners else max(height, width) - 1
++            covered = 0
++            while covered < min(radius, limit):
++                # Square footprints are separable. Shift by at most covered + 1
++                # so even a clipped window at an image edge has no gaps.
++                step = 1 if tapered_corners else min(covered + 1, radius - covered)
++                grown = output.clone()
++                if step < height:
++                    op(grown[step:], output[:-step], out=grown[step:])
++                    op(grown[:-step], output[step:], out=grown[:-step])
++                if step < width:
++                    source = output if tapered_corners else grown.clone()
++                    op(grown[:, step:], source[:, :-step], out=grown[:, step:])
++                    op(grown[:, :-step], source[:, step:], out=grown[:, :-step])
++                    del source
++                output = grown
++                covered += step
+             out.append(output)
+-        return IO.NodeOutput(torch.stack(out, dim=0))
++        return IO.NodeOutput(torch.stack(out))
+ 
+     expand_mask = execute  # TODO: remove
+ 
 diff --git a/comfy/utils.py b/comfy/utils.py
 --- a/comfy/utils.py
 +++ b/comfy/utils.py
@@ -75,7 +140,7 @@ diff --git a/utils/extra_config.py b/utils/extra_config.py
 diff --git a/main.py b/main.py
 --- a/main.py
 +++ b/main.py
-@@ -125,7 +125,10 @@
+@@ -125,17 +125,22 @@
  
      node_paths = folder_paths.get_folder_paths("custom_nodes")
      for custom_node_path in node_paths:
@@ -87,6 +152,19 @@ diff --git a/main.py b/main.py
          node_prestartup_times = []
  
          for possible_module in possible_modules:
++            if possible_module in ("__pycache__", ".ipynb_checkpoints"):
++                continue
+             module_path = os.path.join(custom_node_path, possible_module)
+ 
+             if args.enable_manager:
+                 if comfyui_manager.should_be_disabled(module_path):
+                     continue
+ 
+-            if os.path.isfile(module_path) or module_path.endswith(".disabled") or module_path == "__pycache__":
++            if os.path.isfile(module_path) or module_path.endswith(".disabled"):
+                 continue
+ 
+             script_path = os.path.join(module_path, "prestartup_script.py")
 diff --git a/nodes.py b/nodes.py
 --- a/nodes.py
 +++ b/nodes.py
@@ -99,18 +177,25 @@ diff --git a/nodes.py b/nodes.py
                  mask = np.array(i.convert('RGBA').getchannel('A')).astype(np.float32) / 255.0
                  mask = 1. - torch.from_numpy(mask)
              else:
-@@ -2302,6 +2302,10 @@
+@@ -2302,11 +2302,15 @@
      node_paths = folder_paths.get_folder_paths("custom_nodes")
      node_import_times = []
      for custom_node_path in node_paths:
 -        possible_modules = os.listdir(os.path.realpath(custom_node_path))
+-        if "__pycache__" in possible_modules:
+-            possible_modules.remove("__pycache__")
 +        try:
 +            possible_modules = os.listdir(os.path.realpath(custom_node_path))
 +        except FileNotFoundError:
 +            logging.warning("Skipping missing custom nodes directory: %s", custom_node_path)
 +            continue
-         if "__pycache__" in possible_modules:
-             possible_modules.remove("__pycache__")
+ 
+         for possible_module in possible_modules:
++            if possible_module in ("__pycache__", ".ipynb_checkpoints"):
++                continue
+             module_path = os.path.join(custom_node_path, possible_module)
+             if os.path.isfile(module_path) and os.path.splitext(module_path)[1] != ".py":
+                 continue
 diff --git a/comfy/cli_args.py b/comfy/cli_args.py
 --- a/comfy/cli_args.py
 +++ b/comfy/cli_args.py
