@@ -40,6 +40,7 @@ The [patch](comfy-offline-startup.diff) targets the [pinned source](../profiles/
 
 | Toolkit | Changes in ComfyUI 0.13.0 |
 |---|---|
+| 0.4.11 | Use 2D convolution for eligible single-frame causal inputs [#18594](https://github.com/Comfy-Org/ComfyUI/pull/18594). Adapt open PRs [#18581](https://github.com/Comfy-Org/ComfyUI/pull/18581) for tile blending and [#18587](https://github.com/Comfy-Org/ComfyUI/pull/18587) for 2D VAE retries. |
 | 0.4.10 | Adapt [GrowMask #18486](https://github.com/Comfy-Org/ComfyUI/pull/18486) and skip Python caches and Jupyter checkpoints during prestartup and node imports [#18466](https://github.com/Comfy-Org/ComfyUI/pull/18466). Both PRs were open at review. |
 | 0.4.8 | Release step temporaries after last use [#18354](https://github.com/Comfy-Org/ComfyUI/pull/18354). Keep the full high schedule and shared endpoint when low steps round to zero [#18377](https://github.com/Comfy-Org/ComfyUI/pull/18377). |
 | 0.4.7 | Use scalar uniform weights and defer accumulator allocation [#17971](https://github.com/Comfy-Org/ComfyUI/pull/17971). Public tensor shapes stay unchanged. |
@@ -54,6 +55,10 @@ python -B tests/check-grow-mask.py RUNTIME ORIGINAL CANDIDATE
 python -B tests/check-sampling.py RUNTIME ORIGINAL CANDIDATE
 python -B tests/check-conditioning.py RUNTIME ORIGINAL/comfy/samplers.py --candidate CANDIDATE/comfy/samplers.py
 ~~~
+
+For [VAE regression checks](../tests/check-vae.py), run `python -B tests/check-vae.py RUNTIME PREVIOUS CANDIDATE`. PREVIOUS is the pinned source with the v0.4.10 patch applied for Torch 2.2 compatibility. The CPU test uses synthetic tensors and simulated out-of-memory exceptions.
+
+Tile blending reuses the output for accumulation, shares one weight channel across colors and releases each decoded tile before the next call. Overlapping ramps and low precision retain the original multiplication order. After a 2D decode allocation failure, the square latent tile changes from 64 to 32 at 16× compression and to 16 at 32×. The 4× and 8× cases stay at 64.
 
 GrowMask uses shifted minima or maxima. Square masks grow by up to the covered radius plus one per round, keeping windows contiguous at edges. Tapered corners use unit steps. CPU FP32/FP64 masks with NaNs retain SciPy ordering. The [CPU check](../tests/check-grow-mask.py) compares both directions and counts rounds for a square radius of 32.
 

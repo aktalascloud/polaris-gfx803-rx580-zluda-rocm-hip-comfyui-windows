@@ -1,3 +1,17 @@
+diff --git a/comfy/sd.py b/comfy/sd.py
+--- a/comfy/sd.py
++++ b/comfy/sd.py
+@@ -953,7 +953,9 @@
+             if dims == 1 or self.extra_1d_channel is not None:
+                 pixel_samples = self.decode_tiled_1d(samples_in)
+             elif dims == 2:
+-                pixel_samples = self.decode_tiled_(samples_in)
++                # Limit a square retry to 512 decoded pixels per side for high compression VAEs.
++                tile = max(2, min(64, int(512 // self.spacial_compression_decode())))
++                pixel_samples = self.decode_tiled_(samples_in, tile_x=tile, tile_y=tile, overlap=tile // 4)
+             elif dims == 3:
+                 tile = 256 // self.spacial_compression_decode()
+                 overlap = tile // 4
 diff --git a/comfy_extras/nodes_mask.py b/comfy_extras/nodes_mask.py
 --- a/comfy_extras/nodes_mask.py
 +++ b/comfy_extras/nodes_mask.py
@@ -81,6 +95,86 @@ diff --git a/comfy/utils.py b/comfy/utils.py
  
  def load_safetensors(ckpt):
      f = open(ckpt, "rb")
+@@ -1099,6 +1100,7 @@
+             out.append(round(get_scale(i, a[i])))
+         return out
+ 
++    ramps = {}
+     output = torch.empty([samples.shape[0], out_channels] + mult_list_upscale(samples.shape[2:]), device=output_device)
+ 
+     for b in range(samples.shape[0]):
+@@ -1111,8 +1113,8 @@
+                 pbar.update(1)
+             continue
+ 
+-        out = torch.zeros([s.shape[0], out_channels] + mult_list_upscale(s.shape[2:]), device=output_device)
+-        out_div = torch.zeros([s.shape[0], out_channels] + mult_list_upscale(s.shape[2:]), device=output_device)
++        out = output[b:b+1].zero_()
++        out_div = torch.zeros_like(out[:, :1])
+ 
+         positions = [range(0, s.shape[d+2] - overlap[d], tile[d] - overlap[d]) if s.shape[d+2] > tile[d] else [0] for d in range(dims)]
+ 
+@@ -1127,30 +1129,44 @@
+                 upscaled.append(round(get_pos(d, pos)))
+ 
+             ps = function(s_in).to(output_device)
+-            mask = torch.ones_like(ps)
+-
+-            for d in range(2, dims + 2):
+-                feather = round(get_scale(d - 2, overlap[d - 2]))
+-                if feather >= mask.shape[d]:
+-                    continue
+-                for t in range(feather):
+-                    a = (t + 1) / feather
+-                    mask.narrow(d, t, 1).mul_(a)
+-                    mask.narrow(d, mask.shape[d] - 1 - t, 1).mul_(a)
+-
+-            o = out
+-            o_d = out_div
++            mask = torch.ones_like(ps[:, :1])
++            o, o_d = out, out_div
+             for d in range(dims):
+-                o = o.narrow(d + 2, upscaled[d], mask.shape[d + 2])
+-                o_d = o_d.narrow(d + 2, upscaled[d], mask.shape[d + 2])
++                axis = d + 2
++                size = ps.shape[axis]
++                feather = round(get_scale(d, overlap[d]))
++                if 1 < feather < size:
++                    # Keep the original multiplication order where the ramps overlap.
++                    if 2 * feather > size or ps.dtype in (torch.float16, torch.bfloat16):
++                        for t in range(feather):
++                            mask.narrow(axis, t, 1).mul_((t + 1) / feather)
++                            mask.narrow(axis, size - 1 - t, 1).mul_((t + 1) / feather)
++                    else:
++                        key = (feather, ps.dtype)
++                        if key not in ramps:
++                            ramp = torch.tensor([(t + 1) / feather for t in range(feather)],
++                                                device=ps.device, dtype=ps.dtype)
++                            ramps[key] = (ramp, ramp.flip(0))
++                        left, right = ramps[key]
++                        shape = [feather] + [1] * (dims - d - 1)
++                        mask.narrow(axis, 0, feather).mul_(left.view(shape))
++                        mask.narrow(axis, size - feather, feather).mul_(right.view(shape))
++                length = min(size, o.shape[axis] - upscaled[d])
++                o = o.narrow(axis, upscaled[d], length)
++                o_d = o_d.narrow(axis, upscaled[d], length)
++                if length < size:
++                    ps = ps.narrow(axis, 0, length)
++                    mask = mask.narrow(axis, 0, length)
+ 
+             o.add_(ps * mask)
+             o_d.add_(mask)
++            del ps, mask, o_d
+ 
+             if pbar is not None:
+                 pbar.update(1)
+ 
+-        output[b:b+1] = out/out_div
++        out.div_(out_div)
++        del out_div
+     return output
+ 
+ def tiled_scale(samples, function, tile_x=64, tile_y=64, overlap = 8, upscale_amount = 4, out_channels = 3, output_device="cpu", pbar = None):
 diff --git a/comfy/model_management.py b/comfy/model_management.py
 --- a/comfy/model_management.py
 +++ b/comfy/model_management.py
@@ -113,6 +207,18 @@ diff --git a/comfy/ops.py b/comfy/ops.py
          return
  
      comfy.model_management.throw_exception_if_processing_interrupted()
+@@ -402,6 +402,11 @@
+ 
+         def _conv_forward(self, input, weight, bias, autopad=None, *args, **kwargs):
+             if autopad == "causal_zero":
++                if input.ndim == 5 and input.shape[2] == 1 and self.padding[0] == 0 and self.padding_mode == "zeros":
++                    return torch.nn.functional.conv2d(
++                        input.squeeze(2), weight[:, :, -1], bias, self.stride[1:],
++                        self.padding[1:], self.dilation[1:], self.groups
++                    ).unsqueeze(2)
+                 weight = weight[:, :, -input.shape[2]:, :, :]
+             if NVIDIA_MEMORY_CONV_BUG_WORKAROUND and weight.dtype in (torch.float16, torch.bfloat16):
+                 out = torch.cudnn_convolution(input, weight, self.padding, self.stride, self.dilation, self.groups, benchmark=False, deterministic=False, allow_tf32=True)
 diff --git a/comfy/quant_ops.py b/comfy/quant_ops.py
 --- a/comfy/quant_ops.py
 +++ b/comfy/quant_ops.py
